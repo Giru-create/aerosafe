@@ -143,4 +143,31 @@ describe('chat route fallback', () => {
     expect(next).toHaveBeenCalledTimes(20)
     expect(response.status).toHaveBeenCalledWith(429)
   })
+
+  it('handles invalid request context and returns successful AI replies', async () => {
+    const handler = createChatHandler()
+    const badResponse = fakeResponse()
+    await handler({ body: { invalid: true } } as Request, badResponse)
+    expect(badResponse.status).toHaveBeenCalledWith(400)
+    expect(badResponse.json).toHaveBeenCalledWith({
+      error: 'Please send a valid message and chat context.',
+    })
+
+    // Successful AI reply
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'Grounded AI reply' }] } }],
+        }),
+        { status: 200 },
+      ),
+    )
+    const aiHandler = createChatHandler(fetchImpl, () => 'valid-api-key')
+    const aiResponse = fakeResponse()
+    await aiHandler({ body: requestBody } as Request, aiResponse)
+    expect(aiResponse.json).toHaveBeenCalledWith({
+      reply: 'Grounded AI reply',
+      source: 'ai',
+    })
+  })
 })

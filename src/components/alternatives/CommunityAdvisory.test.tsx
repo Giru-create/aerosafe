@@ -67,4 +67,56 @@ describe('CommunityAdvisory', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(summary.value))
     expect(screen.getByRole('status').textContent).toBe('Summary copied.')
   })
+
+  it('shares successfully and reports a cancelled share', async () => {
+    const share = vi.fn().mockResolvedValueOnce(undefined)
+    vi.stubGlobal('navigator', { ...navigator, share, clipboard: undefined })
+    const { rerender } = render(
+      <AccessibilityProvider>
+        <CommunityAdvisory actions={[]} snapshot={null} />
+      </AccessibilityProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Share summary' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Summary shared.'))
+
+    share.mockRejectedValueOnce(new DOMException('Dismissed', 'AbortError'))
+    rerender(
+      <AccessibilityProvider>
+        <CommunityAdvisory actions={[]} snapshot={null} />
+      </AccessibilityProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Share summary' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Sharing was cancelled.'))
+  })
+
+  it('falls back to copy after a non-cancellation share failure', async () => {
+    const share = vi.fn().mockRejectedValue(new Error('Share unavailable'))
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      share,
+      clipboard: { writeText },
+    })
+    render(
+      <AccessibilityProvider>
+        <CommunityAdvisory actions={[]} snapshot={null} />
+      </AccessibilityProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Share summary' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(screen.getByRole('status').textContent).toBe('Summary copied.')
+  })
+
+  it('reports when neither sharing nor clipboard is available', async () => {
+    vi.stubGlobal('navigator', { ...navigator, share: undefined, clipboard: undefined })
+    render(
+      <AccessibilityProvider>
+        <CommunityAdvisory actions={[]} snapshot={null} />
+      </AccessibilityProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Share summary' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(
+      'Could not share summary. Select and copy the text below.',
+    ))
+  })
 })

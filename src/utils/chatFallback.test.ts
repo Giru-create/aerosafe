@@ -140,4 +140,67 @@ describe('grounded chat fallback', () => {
     expect(reply).toContain('दिए गए वर्तमान PM2.5 स्तर अपेक्षाकृत कम हैं')
     expect(reply).toContain('हवा सुरक्षित होने की गारंटी नहीं')
   })
+
+  it('covers all Hindi outdoor branches and generic intent fallback in both languages', () => {
+    // 1) Hindi: missing pm2.5 and aqi
+    const hindiMissing = createChatFallback(
+      request('क्या बाहर जाना ठीक है?', {
+        language: 'Hindi',
+        context: {
+          ...requestBase.context,
+          currentAQI: null,
+          pollutants: { ...requestBase.context.pollutants, pm2_5: null },
+        },
+      }),
+    )
+    expect(hindiMissing).toContain('वर्तमान AQI और PM2.5 उपलब्ध नहीं हैं')
+
+    // 2) Hindi: high pollution
+    const hindiHigh = createChatFallback(
+      request('क्या स्कूल जाना सुरक्षित है?', {
+        language: 'Hindi',
+        context: {
+          ...requestBase.context,
+          currentAQI: 220,
+          pollutants: { ...requestBase.context.pollutants, pm2_5: 110 },
+        },
+      }),
+    )
+    expect(hindiHigh).toContain('दिए गए वर्तमान स्तर ऊँचे हैं')
+
+    // 3) Hindi: moderate (neither high nor relativelyLow)
+    const hindiModerate = createChatFallback(
+      request('क्या बाहर जाना सुरक्षित है?', {
+        language: 'Hindi',
+        context: {
+          ...requestBase.context,
+          currentAQI: 90,
+          pollutants: { ...requestBase.context.pollutants, pm2_5: 32 },
+        },
+      }),
+    )
+    expect(hindiModerate).toContain('दिए गए वर्तमान स्तर स्पष्ट रूप से कम नहीं हैं')
+
+    // 4) English: moderate
+    const englishModerate = createChatFallback(
+      request('Is it safe to go out?', {
+        language: 'English',
+        context: {
+          ...requestBase.context,
+          currentAQI: 90,
+          pollutants: { ...requestBase.context.pollutants, pm2_5: 32 },
+        },
+      }),
+    )
+    expect(englishModerate).toContain('The supplied current levels are not clearly low')
+
+    // 5) Generic fallback (unrecognized intent)
+    const englishGeneric = createChatFallback(request('Tell me something completely unrelated.'))
+    expect(englishGeneric).toContain('Check the supplied air-quality readings')
+
+    const hindiGeneric = createChatFallback(
+      request('कुछ असंबंधित बात बताओ', { language: 'Hindi' }),
+    )
+    expect(hindiGeneric).toContain('उपलब्ध हवा की गुणवत्ता और पूर्वानुमान देखें')
+  })
 })

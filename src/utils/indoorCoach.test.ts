@@ -6,7 +6,7 @@ import type {
   RiskAssessment,
 } from '../types/profile'
 import { assessFamilyRisk } from './riskEngine'
-import { createIndoorCoachPlan } from './indoorCoach'
+import { createIndoorCoachPlan, isIndoorChecklistId } from './indoorCoach'
 
 const member = (overrides: Partial<HouseholdMember> = {}): HouseholdMember => ({
   id: 'm1',
@@ -285,5 +285,80 @@ describe('indoor air coach recommendations', () => {
     )
     expect(plan.safeVentilationWindow.start).toBeNull()
     expect(plan.confidenceScore).toBeLessThan(100)
+  })
+
+  it('validates checklist IDs correctly', () => {
+    expect(isIndoorChecklistId('close-windows')).toBe(true)
+    expect(isIndoorChecklistId('run-purifier')).toBe(true)
+    expect(isIndoorChecklistId('clean-damp-or-hepa')).toBe(true)
+    expect(isIndoorChecklistId('invalid-checklist-id')).toBe(false)
+  })
+
+  it('handles missing pm2.5, missing aqi, and missing weather in data limitations', () => {
+    const current = snapshot()
+    const incompleteSnapshot: AirQualitySnapshot = {
+      ...current,
+      pollutants: {
+        ...current.pollutants,
+        pm2_5: { value: null, unit: 'µg/m³' },
+      },
+      currentAqi: null,
+      weather: undefined,
+    }
+    const household = profile()
+    const plan = createIndoorCoachPlan({
+      snapshot: incompleteSnapshot,
+      forecast: [],
+      profile: household,
+      risk: assessment(incompleteSnapshot, household),
+      planningTime,
+    })
+
+    const limitations = plan.dataLimitations.join(' ')
+    expect(limitations).toContain('Current PM2.5 is unavailable')
+    expect(limitations).toContain('Current AQI is unavailable')
+    expect(limitations).toContain('Weather context is unavailable')
+    expect(limitations).toContain('Fewer than 24 forecast hours')
+  })
+
+  it('adapts purifier recommendations for vulnerable members and multi-room setups', () => {
+    const current = snapshot(80)
+    // Vulnerable member
+    const vulnerableHousehold = profile({
+      members: [member({ ageGroup: 'Child under 5', healthConditions: ['asthma'] })],
+      home: {
+        ...profile().home,
+        purifierAvailable: 'yes',
+        purifierLocation: 'multiple rooms',
+      },
+    })
+    const plan = createIndoorCoachPlan({
+      snapshot: current,
+      forecast: [point(10, 80, 160)],
+      profile: vulnerableHousehold,
+      risk: assessment(current, vulnerableHousehold),
+      planningTime,
+    })
+    const purifierAction = plan.recommendations.find((r) => r.id === 'use-purifier')?.action
+    expect(purifierAction).toContain('members needing the most protection')
+
+    // Non-vulnerable with multiple rooms
+    const nonVulnerableHousehold = profile({
+      members: [member({ ageGroup: 'Adult 18–59', healthConditions: ['none'] })],
+      home: {
+        ...profile().home,
+        purifierAvailable: 'yes',
+        purifierLocation: 'multiple rooms',
+      },
+    })
+    const plan2 = createIndoorCoachPlan({
+      snapshot: current,
+      forecast: [point(10, 80, 160)],
+      profile: nonVulnerableHousehold,
+      risk: assessment(current, nonVulnerableHousehold),
+      planningTime,
+    })
+    const purifierAction2 = plan2.recommendations.find((r) => r.id === 'use-purifier')?.action
+    expect(purifierAction2).toContain('the room used most by household members')
   })
 })

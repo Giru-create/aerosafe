@@ -202,4 +202,17 @@ describe('sustainable explanation route', () => {
     expect(status).toBe(429)
     expect(retryAfter).not.toBe('')
   })
+
+  it('handles generator exceptions gracefully', async () => {
+    const handler = createSustainableExplanationHandler(async () => {
+      throw new Error('Timeout')
+    })
+    const result = responseDouble()
+    await handler({ body: payload } as Request, result.response)
+    expect(result.body()).toMatchObject({
+      explanations: [],
+      isFallback: true,
+      message: 'AI explanations are unavailable; rule-based recommendations remain available.',
+    })
+  })
 })

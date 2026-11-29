@@ -340,4 +340,92 @@ describe('sustainable alternatives planner', () => {
     )
     expect(plan.safeOutdoorWindow?.pm2_5).toBe(8)
   })
+
+  it('supports remote work and records feasibility when no transport is selected', () => {
+    const remotePlan = createSustainablePlan(
+      makeInput({ routine: routine({ availableOptions: ['remote'] }) }),
+    )
+    expect(remotePlan.recommendations.find((item) => item.id === 'transport-remote')).toMatchObject({
+      feasibility: 'moderate',
+      costTier: 'free',
+    })
+    expect(remotePlan.routineComparison.recommendedCommuteMode).toBe('Remote work or class')
+
+    const noOptions = createSustainablePlan(
+      makeInput({ routine: routine({ availableOptions: [], roundTripDistanceKm: null }) }),
+    )
+    expect(noOptions.overallFeasibility).toBe('moderate')
+    expect(noOptions.routineComparison.recommendedCommuteMode).toBe('car')
+  })
+
+  it('uses AQI-only forecasts, rejects invalid windows, and respects timezone boundaries', () => {
+    const current = snapshot({ timezone: 'Asia/Kolkata' })
+    const selected = findSafeOutdoorWindow(
+      [point('2026-11-29T05:30:00Z', null, 40)],
+      current,
+      profile(),
+      null,
+      new Date('2026-11-29T04:30:00Z'),
+    )
+    expect(selected).toMatchObject({ start: '2026-11-29T11:00', pm2_5: null, aqi: 40 })
+
+    expect(findSafeOutdoorWindow(
+      [point('invalid', 10, 20)],
+      current,
+      profile(),
+      null,
+      planningTime,
+    )).toBeNull()
+    expect(findSafeOutdoorWindow(clearForecast, snapshot({ isDemoData: true }), profile(), null, planningTime)).toBeNull()
+  })
+
+  it('handles options sorting with equal impact rank and varying emissions estimates', () => {
+    // Both options have 'similar' exposure impact (e.g. public-transport, carpool, remote when commute is car)
+    // 1) Both have estimates: carpool saves 0.96kg, public-transport saves 1.32kg -> public-transport comes first
+    const plan = createSustainablePlan(
+      makeInput({
+        routine: routine({
+          availableOptions: ['carpool', 'public-transport'],
+          roundTripDistanceKm: 10,
+        }),
+      }),
+    )
+    expect(plan.routineComparison.recommendedCommuteMode).toBe('Public transport')
+
+    // 2) roundTripDistanceKm: null -> neither has estimate (lines 407)
+    const planNoDist = createSustainablePlan(
+      makeInput({
+        routine: routine({
+          availableOptions: ['carpool', 'public-transport'],
+          roundTripDistanceKm: null,
+        }),
+      }),
+    )
+    expect(planNoDist.recommendations.length).toBeGreaterThan(0)
+  })
+
+  it('adjusts confidence score for missing pollutants and null profile', () => {
+    // Missing pm2_5 and currentAqi (line 703)
+    const emptyPollutants = snapshot({
+      pollutants: {
+        pm2_5: { value: null, unit: 'µg/m³' },
+        pm10: { value: null, unit: 'µg/m³' },
+        nitrogenDioxide: { value: null, unit: 'µg/m³' },
+        ozone: { value: null, unit: 'µg/m³' },
+        carbonMonoxide: { value: null, unit: 'µg/m³' },
+        sulphurDioxide: { value: null, unit: 'µg/m³' },
+      },
+      currentAqi: null,
+    })
+    const lowConfPlan = createSustainablePlan(
+      makeInput({
+        snapshot: emptyPollutants,
+        profile: null,
+        forecast: [point('2026-11-29T11:00:00Z', null, null)], // usableForecast < 3
+        routine: routine({ roundTripDistanceKm: null }),
+        planningTime: undefined, // covers planningTime ?? new Date()
+      }),
+    )
+    expect(lowConfPlan.confidenceScore).toBeLessThan(40)
+  })
 })

@@ -151,4 +151,39 @@ describe('indoor explanation service', () => {
     ).rejects.toThrow('Consent is required')
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('handles HTTP error responses and schema-invalid data', async () => {
+    // !response.ok with JSON error body
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Indoor rate limit exceeded' }), { status: 429 }),
+      ),
+    )
+    await expect(
+      explainIndoorRecommendations({ snapshot, profile, risk, recommendations: [recommendation] }),
+    ).rejects.toThrow('Indoor rate limit exceeded')
+
+    // !response.ok with unparseable body -> default error message
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('Service Down', { status: 503 }),
+      ),
+    )
+    await expect(
+      explainIndoorRecommendations({ snapshot, profile, risk, recommendations: [recommendation] }),
+    ).rejects.toThrow('Indoor recommendations could not be explained.')
+
+    // response.ok with invalid schema
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ notAnExplanation: true }), { status: 200 }),
+      ),
+    )
+    await expect(
+      explainIndoorRecommendations({ snapshot, profile, risk, recommendations: [recommendation] }),
+    ).rejects.toThrow('The explanation service returned invalid data.')
+  })
 })

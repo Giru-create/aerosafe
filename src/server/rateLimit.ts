@@ -17,6 +17,10 @@ function createRedisState(url: string) {
 
 let redisState: ReturnType<typeof createRedisState> | undefined
 
+export function resetRateLimiterState(): void {
+  redisState = undefined
+}
+
 function getRedisClient(url: string) {
   const state = redisState ?? (redisState = createRedisState(url))
   return state.connection

@@ -89,4 +89,35 @@ describe('indoor Gemini explanation client', () => {
       expect(result.error).toBeDefined()
     }
   })
+
+  it('maps HTTP errors (429, 401, 500), empty text, and network failures to clear errors', async () => {
+    process.env.GEMINI_API_KEY = 'test-key'
+    
+    // 429 Rate limited
+    const fetch429 = vi.fn<typeof fetch>().mockResolvedValue(new Response('Rate limited', { status: 429 }))
+    const res429 = await generateIndoorExplanations({}, ['purifier'], fetch429)
+    expect(res429.error).toContain('temporarily rate-limited')
+
+    // 401 Unauthorized
+    const fetch401 = vi.fn<typeof fetch>().mockResolvedValue(new Response('Unauthorized', { status: 401 }))
+    const res401 = await generateIndoorExplanations({}, ['purifier'], fetch401)
+    expect(res401.error).toContain('credentials are invalid or expired')
+
+    // 500 Server error
+    const fetch500 = vi.fn<typeof fetch>().mockResolvedValue(new Response('Internal Error', { status: 500 }))
+    const res500 = await generateIndoorExplanations({}, ['purifier'], fetch500)
+    expect(res500.error).toContain('currently unavailable')
+
+    // Empty text
+    const fetchEmpty = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '' }] } }] }), { status: 200 })
+    )
+    const resEmpty = await generateIndoorExplanations({}, ['purifier'], fetchEmpty)
+    expect(resEmpty.error).toContain('empty explanation')
+
+    // Network timeout / exception
+    const fetchFail = vi.fn<typeof fetch>().mockRejectedValue(new Error('Network error'))
+    const resFail = await generateIndoorExplanations({}, ['purifier'], fetchFail)
+    expect(resFail.error).toContain('could not be reached')
+  })
 })

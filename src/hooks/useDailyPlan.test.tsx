@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as dailyPlanService from '../services/dailyPlan'
 import { useDailyPlan } from './useDailyPlan'
 import type { DailyPlan } from '../server/ai/schemas/dailyPlanSchema'
@@ -22,6 +22,8 @@ const context = {
   },
 } satisfies PlanRequestContext
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('useDailyPlan', () => {
   it('success, loading, fallback, retry and unknown-error behavior', async () => {
     const fallbackPlan: DailyPlan = {
@@ -39,5 +41,15 @@ describe('useDailyPlan', () => {
 
     act(() => result.current.retry())
     await vi.waitFor(() => expect(result.current.plan?.headline).toBe('Fallback'))
+  })
+
+  it('uses the generic fallback message for non-Error failures and ignores retry before a request', async () => {
+    const fetch = vi.spyOn(dailyPlanService, 'fetchDailyPlan').mockRejectedValue('unavailable')
+    const { result } = renderHook(() => useDailyPlan())
+    act(() => result.current.retry())
+    expect(fetch).not.toHaveBeenCalled()
+    await act(async () => { await result.current.generate(context) })
+    expect(result.current.error).toContain('The plan could not be generated.')
+    expect(result.current.plan?.isFallback).toBe(true)
   })
 })

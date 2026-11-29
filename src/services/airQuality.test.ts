@@ -133,4 +133,102 @@ describe('air-quality response normalization', () => {
       expect(init?.signal).toBeInstanceOf(AbortSignal)
     }
   })
+
+  it('handles 429 rate-limiting, 500 outages, unreadable JSON, and invalid schema', async () => {
+    const location: GeoLocation = { name: 'Delhi', latitude: 28.6, longitude: 77.2, country: 'India' }
+
+    // 429
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Too Many Requests', { status: 429 })))
+    await expect(fetchAirQualitySnapshot(location)).rejects.toThrow('rate limited')
+
+    // 500
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Server Error', { status: 500 })))
+    await expect(fetchAirQualitySnapshot(location)).rejects.toThrow('Live air-quality data is currently unavailable.')
+
+    // Unreadable JSON
+    const badJsonResponse = {
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new Error('SyntaxError')),
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(badJsonResponse))
+    await expect(fetchAirQualitySnapshot(location)).rejects.toThrow('unreadable data')
+
+    // Invalid schema
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ notAnAirResponse: true }), { status: 200 })))
+    await expect(fetchAirQualitySnapshot(location)).rejects.toThrow('invalid data')
+  })
+
+  it('handles optional weather fetch failures gracefully and caches results', async () => {
+    const location: GeoLocation = { name: 'Delhi', latitude: 28.6, longitude: 77.2, country: 'India' }
+    const airResponse = {
+      latitude: 28.6,
+      longitude: 77.2,
+      timezone: 'Asia/Kolkata',
+      current: {
+        time: '2026-11-29T10:00',
+        interval: 3600,
+        pm2_5: 20,
+        pm10: 30,
+        us_aqi: 40,
+        european_aqi: 15,
+      },
+      hourly: {
+        time: ['2026-11-29T10:00'],
+        pm2_5: [20],
+        pm10: [30],
+        us_aqi: [40],
+        european_aqi: [15],
+      },
+    }
+
+    // Weather returns 500 -> snapshot still succeeds with weather: null
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(airResponse), { status: 200 }))
+      .mockResolvedValueOnce(new Response('Weather down', { status: 500 }))
+
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await fetchAirQualitySnapshot(location)
+    expect(snapshot.weather).toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    // Second call for same location hits cache without new network calls
+    const cached = await fetchAirQualitySnapshot(location)
+    expect(cached).toEqual(snapshot)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('rethrows aborted error when signal is aborted during weather fetch', async () => {
+    const location: GeoLocation = { name: 'Delhi', latitude: 28.6, longitude: 77.2, country: 'India' }
+    const airResponse = {
+      latitude: 28.6,
+      longitude: 77.2,
+      timezone: 'Asia/Kolkata',
+      current: {
+        time: '2026-11-29T10:00',
+        interval: 3600,
+        pm2_5: 20,
+        pm10: 30,
+        us_aqi: 40,
+        european_aqi: 15,
+      },
+      hourly: {
+        time: ['2026-11-29T10:00'],
+        pm2_5: [20],
+        pm10: [30],
+        us_aqi: [40],
+        european_aqi: [15],
+      },
+    }
+
+    const controller = new AbortController()
+    controller.abort()
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(airResponse), { status: 200 }))
+      .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchAirQualitySnapshot(location, controller.signal)).rejects.toThrow()
+  })
 })
