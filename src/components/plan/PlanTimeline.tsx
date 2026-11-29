@@ -75,9 +75,16 @@ export function PlanTimeline({ items, snapshot, language }: Props) {
               <p className="mt-2 text-sm text-ink">{item.recommendedAction}</p>
               <ImpactCard
                 confidence={
-                  item.impact?.exposureReduction?.confidence ??
-                  item.impact?.co2Savings?.confidence ??
-                  'general'
+                  (() => {
+                    const value =
+                      item.impact?.exposureReduction?.confidence ??
+                      item.impact?.co2Savings?.confidence
+                    return value === 'live' ||
+                      value === 'forecast' ||
+                      value === 'profile'
+                      ? value
+                      : 'general'
+                  })()
                 }
                 estimatedBenefit={benefitText(item)}
                 language={language}

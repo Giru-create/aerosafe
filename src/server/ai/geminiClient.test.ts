@@ -72,4 +72,21 @@ describe('Gemini client', () => {
     const result = await generateDailyPlan({}, vi.fn())
     expect(result.error).toContain('not configured')
   })
+
+  it('handles 429, 401 and malformed Gemini envelopes', async () => {
+    process.env.GEMINI_API_KEY = 'test-key'
+    const fetch429 = vi.fn().mockResolvedValue(new Response('{}', { status: 429 }))
+    expect((await generateDailyPlan({}, fetch429)).error).toContain('rate-limited')
+    const fetch401 = vi.fn().mockResolvedValue(new Response('{}', { status: 401 }))
+    expect((await generateDailyPlan({}, fetch401)).error).toContain('credentials')
+    const malformedJson = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    const result = await generateDailyPlan({}, malformedJson)
+    expect(result.plan).toBeNull()
+  })
+
+  it('handles transport exceptions', async () => {
+    process.env.GEMINI_API_KEY = 'test-key'
+    const result = await generateDailyPlan({}, vi.fn().mockRejectedValue(new Error('timeout')))
+    expect(result.error).toContain('could not be reached')
+  })
 })

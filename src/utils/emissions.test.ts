@@ -27,5 +27,7 @@ describe('sustainable travel emissions estimates', () => {
 
   it('does not report savings when the alternative has higher estimated emissions', () => {
     expect(estimateEmissionsChange(10, 'bus', 'car')?.impact).toBe('higher')
+    expect(estimateEmissionsChange(10, 'walking', 'cycling')?.impact).toBe('similar')
+    expect(estimateEmissionsChange(Number.NaN, 'car', 'bus')).toBeNull()
   })
 })

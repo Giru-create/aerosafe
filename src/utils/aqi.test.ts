@@ -59,4 +59,18 @@ describe('AQI utilities', () => {
     expect(windows.best?.pm2_5).toBe(30)
     expect(windows.worst?.pm2_5).toBe(76)
   })
+
+  it('handles null, NaN and stable forecasts', () => {
+    expect(getAQICategory(null)).toBe('Moderate')
+    expect(getAQICategory(Number.NaN, 'european')).toBe('Moderate')
+    expect(calculateTrend([])).toBe('stable')
+    expect(calculateTrend(Array.from({ length: 24 }, (_, index) => point(index, 50)))).toBe('stable')
+    expect(findOutdoorWindows([])).toEqual({ best: null, worst: null })
+  })
+
+  it('covers all European AQI thresholds', () => {
+    expect(getAQICategory(80, 'european')).toBe('Unhealthy')
+    expect(getAQICategory(100, 'european')).toBe('Very Unhealthy')
+    expect(getAQICategory(101, 'european')).toBe('Hazardous')
+  })
 })
