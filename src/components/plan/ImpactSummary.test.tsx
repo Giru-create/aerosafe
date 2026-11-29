@@ -169,4 +169,59 @@ describe('ImpactSummary', () => {
       'Use non-negative numbers',
     )
   })
+
+  it('renders empty states when recommendations or forecasts are missing', () => {
+    // Empty recommendations
+    const { rerender } = render(
+      <AccessibilityProvider>
+        <ImpactSummary items={[]} profile={profile} snapshot={snapshot} />
+      </AccessibilityProvider>,
+    )
+    expect(
+      screen.getByText('No plan recommendations are available to explain yet.'),
+    ).toBeTruthy()
+
+    // Empty forecast
+    const noForecastSnapshot = { ...snapshot, forecast: [] }
+    rerender(
+      <AccessibilityProvider>
+        <ImpactSummary items={planItems} profile={profile} snapshot={noForecastSnapshot} />
+      </AccessibilityProvider>,
+    )
+    expect(
+      screen.getByText(/No forecast PM2.5 readings are available/),
+    ).toBeTruthy()
+  })
+
+  it('supports alternative profile commute modes and toggling indoor checkboxes', () => {
+    const customProfile: FamilyProfile = {
+      ...profile,
+      routine: {
+        ...profile.routine,
+        commuteMode: 'two-wheeler',
+      },
+    }
+    render(
+      <AccessibilityProvider>
+        <ImpactSummary items={planItems} profile={customProfile} snapshot={snapshot} />
+      </AccessibilityProvider>,
+    )
+    fireEvent.click(screen.getByText('Add details to quantify your plan'))
+
+    // Verify motorcycle mode is selected by default for two-wheeler
+    expect((screen.getByLabelText('Current travel mode') as HTMLSelectElement).value).toBe('motorcycle')
+
+    // Toggle indoor checkboxes
+    const purifierCheck = screen.getByLabelText('Use an air purifier')
+    fireEvent.click(purifierCheck)
+    expect((purifierCheck as HTMLInputElement).checked).toBe(true)
+
+    const windowCheck = screen.getByLabelText('Keep windows closed during poor outdoor air')
+    fireEvent.click(windowCheck)
+    expect((windowCheck as HTMLInputElement).checked).toBe(true)
+
+    const exhaustCheck = screen.getByLabelText('Run kitchen exhaust while cooking')
+    fireEvent.click(exhaustCheck)
+    expect((exhaustCheck as HTMLInputElement).checked).toBe(true)
+  })
 })

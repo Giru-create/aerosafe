@@ -162,4 +162,36 @@ describe('indoor coach explanation route', () => {
     expect(result.getStatus()).toBe(400)
     expect(generate).not.toHaveBeenCalled()
   })
+
+  it('handles generator exceptions, invalid explanation schemas, and missing IDs', async () => {
+    // 1) Exception thrown by generator
+    const throwingHandler = createIndoorCoachHandler(async () => {
+      throw new Error('Timeout')
+    })
+    const res1 = createResponse()
+    await throwingHandler({ body: payload } as Request, res1.response)
+    expect(res1.getBody()).toMatchObject({ isFallback: true })
+
+    // 2) Schema-invalid explanation (empty explanation)
+    const invalidSchemaHandler = createIndoorCoachHandler(async () => ({
+      explanations: [{ id: 'purifier', explanation: '' }],
+    }))
+    const res2 = createResponse()
+    await invalidSchemaHandler({ body: payload } as Request, res2.response)
+    expect(res2.getBody()).toMatchObject({
+      isFallback: true,
+      message: 'AI explanations were invalid; rule-based guidance remains available.',
+    })
+
+    // 3) Missing ID in explanation output
+    const missingIdHandler = createIndoorCoachHandler(async () => ({
+      explanations: [{ id: 'wrong-id', explanation: 'Valid text' }],
+    }))
+    const res3 = createResponse()
+    await missingIdHandler({ body: payload } as Request, res3.response)
+    expect(res3.getBody()).toMatchObject({
+      isFallback: true,
+      message: 'AI explanations did not match the recommendations; rule-based guidance remains available.',
+    })
+  })
 })

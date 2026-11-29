@@ -156,4 +156,50 @@ describe('SustainableAlternativesPage', () => {
     expect(html).toContain('Choose a location to get started')
     expect(html).toContain('will not recommend outdoor walking')
   })
+
+  it('renders loading, error-without-snapshot, and error-with-live-data states', () => {
+    // 1) Loading without snapshot
+    const loadingHtml = renderToStaticMarkup(
+      <SustainableAlternativesPage
+        error={null}
+        isLoading={true}
+        location={location}
+        onRetry={() => undefined}
+        profile={null}
+        risk={null}
+        snapshot={null}
+      />,
+    )
+    expect(loadingHtml).toContain('Loading air-quality context')
+
+    // 2) Error without snapshot
+    const errorNoSnapHtml = renderToStaticMarkup(
+      <SustainableAlternativesPage
+        error="Network error"
+        isLoading={false}
+        location={location}
+        onRetry={() => undefined}
+        profile={null}
+        risk={null}
+        snapshot={null}
+      />,
+    )
+    expect(errorNoSnapHtml).toContain('Air-quality data could not be loaded')
+    expect(errorNoSnapHtml).toContain('Retry')
+
+    // 3) Error with live snapshot
+    const errorWithSnapHtml = renderToStaticMarkup(
+      <SustainableAlternativesPage
+        error="Stale data"
+        isLoading={false}
+        location={location}
+        onRetry={() => undefined}
+        profile={null}
+        risk={null}
+        snapshot={snapshot}
+      />,
+    )
+    expect(errorWithSnapHtml).toContain('Live air-quality data could not be retrieved.')
+    expect(errorWithSnapHtml).toContain('Retry live data')
+  })
 })

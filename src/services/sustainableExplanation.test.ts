@@ -142,4 +142,45 @@ describe('sustainable explanation service', () => {
     ).rejects.toThrow('Consent is required')
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('handles undefined estimatedCO2SavedKg, HTTP errors, and schema-invalid data', async () => {
+    const recWithoutCO2 = { ...recommendation, estimatedCO2SavedKg: undefined }
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ explanations: [], isFallback: true }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await explainSustainableRecommendations({
+      snapshot,
+      profile,
+      risk,
+      recommendations: [recWithoutCO2],
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+
+    // 429 with JSON body
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Sustainable limit exceeded' }), { status: 429 }),
+      ),
+    )
+    await expect(
+      explainSustainableRecommendations({ snapshot, profile, risk, recommendations: [recommendation] }),
+    ).rejects.toThrow('Sustainable limit exceeded')
+
+    // 503 with non-JSON body
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Unavailable', { status: 503 })))
+    await expect(
+      explainSustainableRecommendations({ snapshot, profile, risk, recommendations: [recommendation] }),
+    ).rejects.toThrow('Sustainable recommendations could not be explained.')
+
+    // 200 with invalid schema
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ invalid: true }), { status: 200 })),
+    )
+    await expect(
+      explainSustainableRecommendations({ snapshot, profile, risk, recommendations: [recommendation] }),
+    ).rejects.toThrow('The explanation service returned invalid data.')
+  })
 })
